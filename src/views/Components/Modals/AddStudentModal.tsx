@@ -4,31 +4,35 @@ import { useState } from 'react';
 interface AddStudentModalProps {
   isOpen: boolean;
   onClose: () => void;
+  classList?: string[];
   onAdd: (student: {
     nama: string;
     nis: string;
     gender: 'Laki-laki' | 'Perempuan';
     dob: string;
     phone: string;
+    kelas?: string | null;
   }) => void;
 }
 
-export const AddStudentModal = ({ isOpen, onClose, onAdd }: AddStudentModalProps) => {
+export const AddStudentModal = ({ isOpen, onClose, classList = [], onAdd }: AddStudentModalProps) => {
   const [nama, setNama] = useState('');
   const [nis, setNis] = useState('');
   const [gender, setGender] = useState<'Laki-laki' | 'Perempuan'>('Laki-laki');
   const [dob, setDob] = useState('2007-05-14');
   const [phone, setPhone] = useState('');
+  const [kelas, setKelas] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (nama && nis && phone) {
-      onAdd({ nama, nis, gender, dob, phone });
+      onAdd({ nama, nis, gender, dob, phone, kelas });
       setNama('');
       setNis('');
       setPhone('');
+      setKelas(null);
       onClose();
     }
   };
@@ -158,6 +162,24 @@ export const AddStudentModal = ({ isOpen, onClose, onAdd }: AddStudentModalProps
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 text-sm placeholder:text-slate-400 transition"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Kelas (opsional)
+            </label>
+            <select
+              value={kelas ?? ''}
+              onChange={(e) => setKelas(e.target.value || null)}
+              className="w-full pl-3 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 text-sm transition"
+            >
+              <option value="">Tidak Ada Kelas</option>
+              {classList.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">

@@ -1,23 +1,68 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Info, Check, AlertCircle, ArrowLeft } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
-
-const classes = ['Kelas 10', 'Kelas 11', 'Kelas 12'];
-const departments = ['Rekayasa Perangkat Lunak', 'Teknik Kendaraan Ringan', 'Teknik Sepeda Motor', 'Teknik Komputer Jaringan'];
-const students = ['Ahmad Fauzi', 'Aditya Pratama', 'Bunga Citra', 'Deni Setiawan', 'Eka Putri', 'Farhan Hakim'];
-const violationTypes = ['Terlambat Masuk', 'Seragam Tidak Lengkap', 'Rambut Tidak Rapi', 'Membawa HP', 'Membolos', 'Perkelahian/Tawuran'];
+import { ClassService } from '../../../core/api/ClassService';
+import { StudentService } from '../../../core/api/StudentService';
+import { ViolationService } from '../../../core/api/ViolationService';
 
 export const AddViolationPage = () => {
   const navigate = useNavigate();
   
-  const [selectedClass, setSelectedClass] = useState('Kelas 11');
-  const [selectedDept, setSelectedDept] = useState('Rekayasa Perangkat Lunak');
-  const [selectedStudent, setSelectedStudent] = useState('Ahmad Fauzi');
-  const [selectedTypes, setSelectedTypes] = useState<string[]>(['Terlambat Masuk', 'Seragam Tidak Lengkap']);
-  const [description, setDescription] = useState('');
+  const [classes, setClasses] = useState<string[]>([]);
+  const [students, setStudents] = useState<string[]>([]);
+  const [violationTypes, setViolationTypes] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  const [selectedClass, setSelectedClass] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState('');
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [description, setDescription] = useState('');
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
+
+  useEffect(() => {
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
+
+    Promise.all([
+      ClassService.getClasses(),
+      StudentService.getStudents(),
+      ViolationService.getCategories(),
+    ])
+      .then(([classList, studentList, categoryList]) => {
+        const clsNames = classList.map((c) => c.name);
+        setClasses(clsNames);
+        if (clsNames.length > 0) setSelectedClass(clsNames[0]);
+
+        const stdNames = studentList.map((s) => s.nama);
+        setStudents(stdNames);
+        if (stdNames.length > 0) setSelectedStudent(stdNames[0]);
+
+        setViolationTypes(categoryList.map((c) => c.name));
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Filter siswa berdasarkan kelas yang dipilih
+  useEffect(() => {
+    if (!selectedClass) return;
+    StudentService.getStudents({ class: selectedClass })
+      .then((res) => {
+        const names = res.map((s) => s.nama);
+        setStudents(names);
+        if (names.length > 0) {
+          setSelectedStudent(names[0]);
+        } else {
+          setSelectedStudent('');
+        }
+      })
+      .catch((err) => console.error(err));
+  }, [selectedClass]);
 
   const handleSelectViolation = (type: string) => {
     if (type && !selectedTypes.includes(type)) {
@@ -29,10 +74,37 @@ export const AddViolationPage = () => {
     setSelectedTypes(selectedTypes.filter(t => t !== type));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigate('/violations');
+    if (!selectedStudent) {
+      alert('Pilih siswa terlebih dahulu.');
+      return;
+    }
+    if (selectedTypes.length === 0) {
+      alert('Pilih minimal satu jenis pelanggaran.');
+      return;
+    }
+
+    try {
+      await ViolationService.createViolation({
+        student_name: selectedStudent,
+        violation_types: selectedTypes,
+        description,
+      });
+      alert('Catatan pelanggaran berhasil disimpan!');
+      navigate('/violations');
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyimpan catatan pelanggaran.');
+    }
   };
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
 
   return (
     <MainLayout user={user}>
@@ -69,27 +141,15 @@ export const AddViolationPage = () => {
                 <User size={16} />
                 DATA IDENTITAS SISWA
               </h3>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Kelas</label>
-                  <select
-                    value={selectedClass}
-                    onChange={(e) => setSelectedClass(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 text-sm bg-slate-50/50 transition font-medium"
-                  >
-                    {classes.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Jurusan</label>
-                  <select
-                    value={selectedDept}
-                    onChange={(e) => setSelectedDept(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 text-sm bg-slate-50/50 transition font-medium"
-                  >
-                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Kelas</label>
+                <select
+                  value={selectedClass}
+                  onChange={(e) => setSelectedClass(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500 text-sm bg-slate-50/50 transition font-medium"
+                >
+                  {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Nama Siswa</label>

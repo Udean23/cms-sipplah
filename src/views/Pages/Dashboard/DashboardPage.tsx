@@ -16,56 +16,16 @@ import { Bar, Doughnut } from 'react-chartjs-2';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
-const stats = [
-  {
-    title: 'TOTAL SISWA',
-    value: '1,240',
-    detail: 'Siswa terdaftar aktif',
-    icon: Users,
-    iconBg: 'bg-blue-50',
-    iconColor: 'text-blue-500',
-  },
-  {
-    title: 'PELANGGARAN BULAN INI',
-    value: '42',
-    detail: 'dibanding bulan lalu',
-    icon: AlertTriangle,
-    iconBg: 'bg-amber-50',
-    iconColor: 'text-amber-500',
-    badge: '+12%',
-    badgeColor: 'text-emerald-500',
-  },
-  {
-    title: 'BELUM PUNYA KELAS',
-    value: '12',
-    detail: 'Membutuhkan penempatan segera',
-    icon: UserX,
-    iconBg: 'bg-violet-50',
-    iconColor: 'text-violet-500',
-  },
-  {
-    title: 'TOTAL PELANGGARAN',
-    value: '856',
-    detail: 'Sejak awal semester',
-    icon: BarChart3,
-    iconBg: 'bg-brand-50',
-    iconColor: 'text-brand-500',
-  },
-];
+import { DashboardService } from '../../../core/api/DashboardService';
+import type { DashboardData } from '../../../core/api/DashboardService';
 
-const monthlyTrendData = {
-  labels: ['Bulan 1', 'Bulan 2', 'Bulan 3', 'Bulan 4', 'Bulan 5', 'Bulan 6'],
-  datasets: [
-    {
-      data: [42, 33, 72, 24, 18, 52],
-      backgroundColor: '#7c6cf0',
-      borderRadius: 6,
-      borderSkipped: false,
-      barPercentage: 0.55,
-      categoryPercentage: 0.7,
-    },
-  ],
-};
+const avatarColors = [
+  'from-violet-400 to-violet-600',
+  'from-emerald-400 to-emerald-600',
+  'from-amber-400 to-amber-600',
+  'from-sky-400 to-sky-600',
+  'from-rose-400 to-rose-600',
+];
 
 const monthlyTrendOptions = {
   responsive: true,
@@ -84,9 +44,7 @@ const monthlyTrendOptions = {
   scales: {
     y: {
       beginAtZero: true,
-      max: 80,
       ticks: {
-        stepSize: 20,
         font: { family: 'Inter', size: 11 },
         color: '#94a3b8',
       },
@@ -106,19 +64,6 @@ const monthlyTrendOptions = {
   },
 };
 
-const categoryDoughnutData = {
-  labels: ['Rambut panjang', 'Kuku', 'Etika Kritis', 'Lainnya'],
-  datasets: [
-    {
-      data: [32, 21, 18, 29],
-      backgroundColor: ['#6366f1', '#f59e0b', '#ef4444', '#22c55e'],
-      borderWidth: 0,
-      cutout: '65%',
-      spacing: 2,
-    },
-  ],
-};
-
 const categoryDoughnutOptions = {
   responsive: true,
   maintainAspectRatio: false,
@@ -131,24 +76,10 @@ const categoryDoughnutOptions = {
       padding: 10,
       cornerRadius: 8,
       callbacks: {
-        label: (context: { parsed: number }) => `${context.parsed}%`,
+        label: (context: { parsed: number }) => ` ${context.parsed} kasus`,
       },
     },
   },
-};
-
-const classViolationData = {
-  labels: ['X-TKJ-1', 'X-RPL 2', 'X-TKR-1', 'XI-TKL-2', 'XII-TSM-1', 'XII-TSM 3', 'XI-RPL-2', 'Category 8', 'Category 9', 'Category 10'],
-  datasets: [
-    {
-      data: [42, 30, 68, 55, 10, 45, 50, 48, 42, 38],
-      backgroundColor: '#7c6cf0',
-      borderRadius: 6,
-      borderSkipped: false,
-      barPercentage: 0.5,
-      categoryPercentage: 0.75,
-    },
-  ],
 };
 
 const classViolationOptions = {
@@ -168,9 +99,7 @@ const classViolationOptions = {
   scales: {
     y: {
       beginAtZero: true,
-      max: 80,
       ticks: {
-        stepSize: 20,
         font: { family: 'Inter', size: 11 },
         color: '#94a3b8',
       },
@@ -189,32 +118,11 @@ const classViolationOptions = {
   },
 };
 
-const topOffenders = [
-  { name: 'Rizky Ramadhan', kelas: 'XII IPS 1', issue: 'Terlambat Masuk', points: 125 },
-  { name: 'Siti Aminah', kelas: 'X IPA 2', issue: 'Seragam Tidak Lengkap', points: 95 },
-  { name: 'Budi Setiawan', kelas: 'XII IPS 3', issue: 'Bolos Pelajaran', points: 80 },
-  { name: 'Andi Pratama', kelas: 'XII IPS 1', issue: 'Merokok di Kantin', points: 75 },
-  { name: 'Laras Ati', kelas: 'X IPA 1', issue: 'Membawa HP', points: 60 },
-];
-
-const categoryLegend = [
-  { label: 'rambut panjang', color: '#6366f1' },
-  { label: 'Kuku', color: '#f59e0b' },
-  { label: 'Etika Kritis', color: '#ef4444' },
-  { label: 'Lainnya', color: '#22c55e' },
-];
-
-const avatarColors = [
-  'from-violet-400 to-violet-600',
-  'from-emerald-400 to-emerald-600',
-  'from-amber-400 to-amber-600',
-  'from-sky-400 to-sky-600',
-  'from-rose-400 to-rose-600',
-];
-
 export const DashboardPage = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const savedUser = sessionStorage.getItem('user');
@@ -226,10 +134,22 @@ export const DashboardPage = () => {
       }
     } else {
       navigate('/');
+      return;
     }
+
+    DashboardService.getDashboardData()
+      .then((res) => {
+        setData(res);
+      })
+      .catch((err) => {
+        console.error(err);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [navigate]);
 
-  if (!user) {
+  if (!user || loading || !data) {
     return (
       <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
         <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
@@ -238,6 +158,89 @@ export const DashboardPage = () => {
   }
 
   const firstName = user.name.split(' ')[0] || 'Budi';
+
+  const stats = [
+    {
+      title: 'TOTAL SISWA',
+      value: data.total_students.toLocaleString('id-ID'),
+      detail: 'Siswa terdaftar aktif',
+      icon: Users,
+      iconBg: 'bg-blue-50',
+      iconColor: 'text-blue-500',
+    },
+    {
+      title: 'PELANGGARAN BULAN INI',
+      value: data.violations_this_month.toString(),
+      detail: 'Kasus dicatat',
+      icon: AlertTriangle,
+      iconBg: 'bg-amber-50',
+      iconColor: 'text-amber-500',
+    },
+    {
+      title: 'BELUM PUNYA KELAS',
+      value: data.students_without_class.toString(),
+      detail: 'Membutuhkan penempatan segera',
+      icon: UserX,
+      iconBg: 'bg-violet-50',
+      iconColor: 'text-violet-500',
+    },
+    {
+      title: 'TOTAL PELANGGARAN',
+      value: data.total_violations.toString(),
+      detail: 'Sejak awal semester',
+      icon: BarChart3,
+      iconBg: 'bg-brand-50',
+      iconColor: 'text-brand-500',
+    },
+  ];
+
+  const monthlyTrendData = {
+    labels: data.monthly_trends.labels,
+    datasets: [
+      {
+        data: data.monthly_trends.data,
+        backgroundColor: '#7c6cf0',
+        borderRadius: 6,
+        borderSkipped: false,
+        barPercentage: 0.55,
+        categoryPercentage: 0.7,
+      },
+    ],
+  };
+
+  const categoryDoughnutData = {
+    labels: data.category_distribution.labels,
+    datasets: [
+      {
+        data: data.category_distribution.data,
+        backgroundColor: ['#6366f1', '#f59e0b', '#ef4444', '#22c55e', '#ec4899', '#3b82f6'],
+        borderWidth: 0,
+        cutout: '65%',
+        spacing: 2,
+      },
+    ],
+  };
+
+  const classViolationData = {
+    labels: data.class_violations.labels,
+    datasets: [
+      {
+        data: data.class_violations.data,
+        backgroundColor: '#7c6cf0',
+        borderRadius: 6,
+        borderSkipped: false,
+        barPercentage: 0.5,
+        categoryPercentage: 0.75,
+      },
+    ],
+  };
+
+  // Legend dinamis untuk category doughnut
+  const colors = ['#6366f1', '#f59e0b', '#ef4444', '#22c55e', '#ec4899', '#3b82f6'];
+  const categoryLegend = data.category_distribution.labels.map((label, idx) => ({
+    label,
+    color: colors[idx % colors.length] || '#cbd5e1',
+  }));
 
   return (
     <MainLayout user={user}>
@@ -274,11 +277,6 @@ export const DashboardPage = () => {
                     </p>
                     <div className="flex items-baseline gap-2 mt-2">
                       <h3 className="text-3xl font-bold text-slate-900">{item.value}</h3>
-                      {item.badge && (
-                        <span className={`text-xs font-semibold ${item.badgeColor}`}>
-                          ▲{item.badge}
-                        </span>
-                      )}
                     </div>
                   </div>
                   <div className={`flex-shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-xl ${item.iconBg}`}>
@@ -299,7 +297,7 @@ export const DashboardPage = () => {
                 <p className="text-xs text-slate-400 mt-0.5">Data akumulasi 6 bulan terakhir</p>
               </div>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-md">
-                Semester Ganjil 2023/2024
+                Semester Ganjil 2026/2027
               </span>
             </div>
             <div className="mt-6 h-64">
@@ -334,15 +332,21 @@ export const DashboardPage = () => {
         <section className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Kelas dengan pelanggaran Tertinggi</h2>
-              <p className="text-xs text-slate-400 mt-0.5">Data akumulasi 6 bulan terakhir</p>
+              <h2 className="text-base font-bold text-slate-900">Kelas dengan Pelanggaran Tertinggi</h2>
+              <p className="text-xs text-slate-400 mt-0.5">Data akumulasi pelanggaran siswa</p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-md">
-              Semester Ganjil 2023/2024
+              Semester Ganjil 2026/2027
             </span>
           </div>
           <div className="mt-6 h-64">
-            <Bar data={classViolationData} options={classViolationOptions} />
+            {data.class_violations.labels.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-sm text-slate-400">
+                Tidak ada data pelanggaran kelas
+              </div>
+            ) : (
+              <Bar data={classViolationData} options={classViolationOptions} />
+            )}
           </div>
         </section>
 
@@ -370,13 +374,13 @@ export const DashboardPage = () => {
           </div>
 
           <div className="divide-y divide-slate-100">
-            {topOffenders.map((student, index) => (
+            {data.top_offenders.map((student, index) => (
               <div
-                key={student.name}
+                key={student.id}
                 className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1.5fr_1fr_0.5fr] gap-4 items-center px-4 py-3.5 hover:bg-slate-50/50 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className={`h-9 w-9 rounded-full bg-gradient-to-br ${avatarColors[index]} text-white grid place-items-center text-xs font-semibold flex-shrink-0`}>
+                  <div className={`h-9 w-9 rounded-full bg-gradient-to-br ${avatarColors[index % avatarColors.length]} text-white grid place-items-center text-xs font-semibold flex-shrink-0`}>
                     {student.name.charAt(0)}
                   </div>
                   <span className="text-sm font-semibold text-slate-800">{student.name}</span>
@@ -394,7 +398,7 @@ export const DashboardPage = () => {
                 </div>
                 <div className="flex justify-center">
                   <button
-                    onClick={() => navigate('/students')}
+                    onClick={() => navigate(`/students/${student.id}`)}
                     type="button"
                     className="h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:border-slate-300 transition"
                   >

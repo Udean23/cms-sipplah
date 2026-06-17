@@ -1,52 +1,79 @@
 import { useEffect, useState } from 'react';
+import { useDebounce } from '../../../core/hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
 import { Search, PenLine, FileText, Calendar, AlertCircle, TrendingUp, ChevronLeft, ChevronRight, Eye, Trash2, Filter } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
-
-const initialViolations = [
-  { no: 1, name: 'Aditya Pratama', nis: '2122001', kelas: 'XII-IPA-1', type: 'Terlambat Masuk Sekolah', point: 5, date: '2024-05-20 07:15', author: 'Siti Aminah' },
-  { no: 2, name: 'Bunga Citra', nis: '2122002', kelas: 'X-IPS-2', type: 'Atribut Seragam Tidak Lengkap', point: 10, date: '2024-05-20 08:00', author: 'Budi Santoso' },
-  { no: 3, name: 'Deni Setiawan', nis: '2122003', kelas: 'XI-IPA-3', type: 'Perkelahian/Tawuran', point: 75, date: '2024-05-19 14:30', author: 'Siti Aminah' },
-  { no: 4, name: 'Eka Putri', nis: '2122004', kelas: 'XII-IPA-1', type: 'Rambut Tidak Rapi/Gondrong', point: 15, date: '2024-05-18 09:00', author: 'Ahmad Fauzi' },
-  { no: 5, name: 'Farhan Hakim', nis: '2122005', kelas: 'X-IPA-1', type: 'Terlambat Masuk Sekolah', point: 5, date: '2024-05-18 07:20', author: 'Budi Santoso' },
-];
+import { ViolationService } from '../../../core/api/ViolationService';
+import type { ViolationItem } from '../../../core/api/ViolationService';
 
 export const ViolationListPage = () => {
   const navigate = useNavigate();
+  const [violations, setViolations] = useState<ViolationItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeClassFilter, setActiveClassFilter] = useState('Semua Kelas');
   const [pointFilter, setPointFilter] = useState<'Semua' | '>=15' | '>=50'>('Semua');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
-  const [deletedIds, setDeletedIds] = useState<number[]>([]);
   const [page, setPage] = useState(1);
   const pageSize = 5;
-
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
 
   useEffect(() => {
-    setPage(1);
-  }, [search, activeClassFilter, pointFilter]);
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
+  }, []);
 
-  const filteredViolations = initialViolations
-    .filter(v => !deletedIds.includes(v.no))
-    .filter(v => {
-      const matchSearch = v.name.toLowerCase().includes(search.toLowerCase()) || v.nis.includes(search) || v.type.toLowerCase().includes(search.toLowerCase());
-      const matchClass = activeClassFilter === 'Semua Kelas' || v.kelas.startsWith(activeClassFilter.split(' ')[0]);
-      const matchPoint =
-        pointFilter === 'Semua' ||
-        (pointFilter === '>=15' && v.point >= 15) ||
-        (pointFilter === '>=50' && v.point >= 50);
-      return matchSearch && matchClass && matchPoint;
-    });
+  const debouncedSearch = useDebounce(search, 500);
+
+  useEffect(() => {
+    fetchViolations(debouncedSearch);
+  }, [debouncedSearch, activeClassFilter, pointFilter]);
+
+  const fetchViolations = (searchTerm = '') => {
+    setLoading(true);
+    ViolationService.getViolations({
+      search: searchTerm,
+      class: activeClassFilter,
+      points: pointFilter
+    })
+      .then((res) => {
+        setViolations(res);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  };
+
+  const handleDeactivate = async (id: number) => {
+    if (confirm('Apakah Anda yakin ingin menghapus catatan pelanggaran ini?')) {
+      try {
+        await ViolationService.deleteViolation(id);
+        fetchViolations();
+      } catch (err) {
+        alert('Gagal menghapus catatan pelanggaran.');
+      }
+    }
+  };
+
+  const filteredViolations = violations; // Di-filter di backend
+  const todayCount = violations.length; // Pelanggaran total terambil
+  const totalPoints = violations.reduce((sum, v) => sum + v.point, 0);
 
   const pageCount = Math.max(1, Math.ceil(filteredViolations.length / pageSize));
   const displayedViolations = filteredViolations.slice((page - 1) * pageSize, page * pageSize);
   const startItem = displayedViolations.length === 0 ? 0 : (page - 1) * pageSize + 1;
   const endItem = (page - 1) * pageSize + displayedViolations.length;
 
-  const handleDeactivate = (no: number) => {
-    setDeletedIds((prev) => [...prev, no]);
-  };
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
 
   return (
     <MainLayout user={user}>
@@ -61,11 +88,8 @@ export const ViolationListPage = () => {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pelanggaran Hari Ini</p>
-              <h3 className="text-2xl font-extrabold text-slate-900">12 Kasus</h3>
-              <p className="text-xs text-slate-400 flex items-center gap-1">
-                <span className="text-rose-500 font-semibold flex items-center">▲ 5%</span> dari kemarin
-              </p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Pelanggaran</p>
+              <h3 className="text-2xl font-extrabold text-slate-900">{todayCount} Kasus</h3>
             </div>
             <div className="h-11 w-11 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center flex-shrink-0">
               <AlertCircle size={20} />
@@ -75,10 +99,7 @@ export const ViolationListPage = () => {
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Poin Akumulasi</p>
-              <h3 className="text-2xl font-extrabold text-slate-900">245 Pts</h3>
-              <p className="text-xs text-slate-400 flex items-center gap-1">
-                <span className="text-emerald-500 font-semibold flex items-center">▲ 12%</span> dari kemarin
-              </p>
+              <h3 className="text-2xl font-extrabold text-slate-900">{totalPoints} Pts</h3>
             </div>
             <div className="h-11 w-11 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center flex-shrink-0">
               <TrendingUp size={20} />

@@ -1,33 +1,50 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useDebounce } from '../../../core/hooks/useDebounce';
+import { useParams, useNavigate } from 'react-router-dom';
 import { GraduationCap, ShieldAlert, Search, PenLine, Shield, Calendar, User, Smartphone, MapPin, ArrowLeft } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
-
-const studentData = {
-  id: '123',
-  nama: 'Ahmad Rizky Pratama',
-  status: 'Siswa Aktif • TA 2023/2024',
-  nis: '1209384756',
-  dob: 'Jakarta, 12 Juli 2007',
-  gender: 'Laki-laki',
-  phone: '+62 812-3456-7890',
-  address: 'Jl. Melati No. 45, Kebayoran Lama, Jakarta Selatan',
-  kelas: 'Kelas XII - MIPA 4',
-  waliKelas: 'Wali Kelas: Ibu Sulastri',
-  totalPoin: 70,
-  statusPoin: 'Status: Dalam Pemantauan (Kuning)',
-  history: [
-    { no: 1, type: 'Terlambat Masuk Sekolah', point: '+5', date: '2024-05-15 07:15', author: 'Budi Santoso, S.Pd.' },
-    { no: 2, type: 'Tidak Memakai Atribut Lengkap', point: '+10', date: '2024-05-10 07:30', author: 'Ani Wijaya, M.Pd.' },
-    { no: 3, type: 'Rambut Tidak Rapi', point: '+15', date: '2024-04-28 08:00', author: 'Budi Santoso, S.Pd.' },
-    { no: 4, type: 'Membawa HP saat Pelajaran', point: '+20', date: '2024-04-12 10:45', author: 'Siti Aminah, S.Kom.' },
-    { no: 5, type: 'Membolos Jam Pelajaran', point: '+25', date: '2024-03-20 13:00', author: 'Ani Wijaya, M.Pd.' },
-    { no: 6, type: 'Keluar Kelas Tanpa Izin', point: '+5', date: '2024-03-05 09:20', author: 'Siti Aminah, S.Kom.' },
-  ]
-};
+import { StudentService } from '../../../core/api/StudentService';
+import type { StudentDetail } from '../../../core/api/StudentService';
 
 export const StudentDetailPage = () => {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  const [student, setStudent] = useState<StudentDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
+
+  useEffect(() => {
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
+
+    if (id) {
+      StudentService.getStudentDetail(id)
+        .then((res) => {
+          setStudent(res);
+        })
+        .catch((err) => console.error(err))
+        .finally(() => setLoading(false));
+    }
+  }, [id]);
+
+  if (loading || !user || !student) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
+
+  const debouncedSearch = useDebounce(search, 500);
+
+  const filteredHistory = student.history.filter((item) =>
+    item.type.toLowerCase().includes(debouncedSearch.toLowerCase())
+  );
 
   return (
     <MainLayout user={user}>
@@ -51,8 +68,8 @@ export const StudentDetailPage = () => {
               <GraduationCap size={48} />
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900 text-center">{studentData.nama}</h2>
-            <p className="text-xs text-brand-500 font-semibold mt-1">{studentData.status}</p>
+            <h2 className="text-lg font-bold text-slate-900 text-center">{student.nama}</h2>
+            <p className="text-xs text-brand-500 font-semibold mt-1">{student.status}</p>
 
             <div className="w-full mt-6 space-y-4">
               <div className="flex items-start gap-3 py-2 border-b border-slate-100/50">
@@ -61,7 +78,7 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Nomor Induk Siswa (NIS)</p>
-                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{studentData.nis}</p>
+                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{student.nis}</p>
                 </div>
               </div>
 
@@ -71,7 +88,7 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tanggal Lahir</p>
-                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{studentData.dob}</p>
+                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{student.dob}</p>
                 </div>
               </div>
 
@@ -81,7 +98,7 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Jenis Kelamin</p>
-                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{studentData.gender}</p>
+                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{student.gender}</p>
                 </div>
               </div>
 
@@ -91,7 +108,7 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kontak / Whatsapp</p>
-                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{studentData.phone}</p>
+                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{student.phone}</p>
                 </div>
               </div>
 
@@ -101,7 +118,7 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Alamat Domisili</p>
-                  <p className="text-xs font-semibold text-slate-800 leading-relaxed mt-0.5">{studentData.address}</p>
+                  <p className="text-xs font-semibold text-slate-800 leading-relaxed mt-0.5">{student.address}</p>
                 </div>
               </div>
             </div>
@@ -121,8 +138,8 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Nama Kelas</p>
-                  <h3 className="text-lg font-bold text-slate-800 mt-0.5">{studentData.kelas}</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">{studentData.waliKelas}</p>
+                  <h3 className="text-lg font-bold text-slate-800 mt-0.5">{student.kelas}</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">{student.waliKelas}</p>
                 </div>
               </div>
 
@@ -133,8 +150,8 @@ export const StudentDetailPage = () => {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Poin Pelanggaran</p>
-                  <h3 className="text-lg font-bold text-slate-800 mt-0.5">{studentData.totalPoin} Poin</h3>
-                  <p className="text-xs text-rose-500 font-semibold mt-0.5">{studentData.statusPoin}</p>
+                  <h3 className="text-lg font-bold text-slate-800 mt-0.5">{student.totalPoin} Poin</h3>
+                  <p className="text-xs text-rose-500 font-semibold mt-0.5">{student.statusPoin}</p>
                 </div>
               </div>
             </div>
@@ -152,6 +169,8 @@ export const StudentDetailPage = () => {
                   <input
                     type="text"
                     placeholder="Cari jenis pelanggaran..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
                     className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-500 text-xs placeholder:text-slate-400 transition"
                   />
                 </div>
@@ -169,15 +188,15 @@ export const StudentDetailPage = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {studentData.history.map((item) => (
-                      <tr key={item.no} className="text-slate-700 hover:bg-slate-50/30 transition-colors">
+                    {filteredHistory.map((item) => (
+                      <tr key={item.id} className="text-slate-700 hover:bg-slate-50/30 transition-colors">
                         <td className="py-3.5 px-2 text-xs font-semibold text-slate-400">{item.no}</td>
                         <td className="py-3.5 px-2 text-xs font-bold text-slate-800">{item.type}</td>
                         <td className="py-3.5 px-2">
                           <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
-                            Number(item.point) >= 20
+                            Number(item.point.replace('+', '')) >= 20
                               ? 'bg-rose-50 text-rose-500'
-                              : Number(item.point) >= 10
+                              : Number(item.point.replace('+', '')) >= 10
                               ? 'bg-orange-50 text-orange-500'
                               : 'bg-brand-50/50 text-brand-600'
                           }`}>
@@ -194,7 +213,7 @@ export const StudentDetailPage = () => {
 
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-100">
                 <span className="text-xs font-semibold text-slate-400">
-                  Menampilkan <span className="text-slate-700">1-6</span> dari <span className="text-slate-700">12</span> data
+                  Menampilkan <span className="text-slate-700">{filteredHistory.length}</span> data pelanggaran
                 </span>
                 <div className="flex items-center gap-2">
                   <button className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-500 hover:bg-slate-50 transition">

@@ -1,21 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useDebounce } from '../../../core/hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, MoreVertical, BookOpen, Users, User, ArrowRight, Filter } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
+import { ClassService } from '../../../core/api/ClassService';
+import type { ClassItem } from '../../../core/api/ClassService';
 
-const initialClasses = [
-  { id: 'X-TKR-1', waliKelas: 'Drs. Supardi, M.P', siswa: 32, theme: 'border-t-sky-500 bg-sky-50/10' },
-  { id: 'X-TSM-2', waliKelas: 'Siti Aminah, S.Pd', siswa: 30, theme: 'border-t-emerald-500 bg-emerald-50/10' },
-  { id: 'X-TKR-3', waliKelas: 'Budi Hartono, S.S', siswa: 35, theme: 'border-t-violet-500 bg-violet-50/10' },
-  { id: 'XI-TKR-1', waliKelas: 'Rina Wijaya, M.Si', siswa: 28, theme: 'border-t-blue-500 bg-blue-50/10' },
-  { id: 'XI-RPL-2', waliKelas: 'Ahmad Fauzi, S.P', siswa: 29, theme: 'border-t-amber-500 bg-amber-50/10' },
-  { id: 'XII-RPL-3', waliKelas: 'Lilik Handayani, M.Pd', siswa: 31, theme: 'border-t-rose-500 bg-rose-50/10' },
-  { id: 'XII-RPL-2', waliKelas: 'Eko Prasetyo, S.H', siswa: 33, theme: 'border-t-yellow-500 bg-yellow-50/10' },
-  { id: 'X-TKJ-4', waliKelas: 'Diana Putri, S.Pd', siswa: 32, theme: 'border-t-indigo-500 bg-indigo-50/10' },
-];
-
-const getThemeForId = (id: string) => {
-  const key = id.toUpperCase();
+const getThemeForId = (name: string) => {
+  const key = name.toUpperCase();
   if (key.includes('RPL')) return 'bg-yellow-100';
   if (key.includes('TKR')) return 'bg-blue-100';
   if (key.includes('TEI')) return 'bg-rose-100';
@@ -25,29 +17,73 @@ const getThemeForId = (id: string) => {
 
 export const ClassListPage = () => {
   const navigate = useNavigate();
-  const [classes, setClasses] = useState(initialClasses);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
 
-  const handleToggleMenu = (id: string) => {
+  useEffect(() => {
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
+
+    fetchClasses();
+  }, []);
+
+  const fetchClasses = () => {
+    setLoading(true);
+    ClassService.getClasses()
+      .then((res) => {
+        setClasses(res);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  };
+
+  const handleToggleMenu = (id: number) => {
     setOpenMenuId((current) => (current === id ? null : id));
   };
 
-  const handleDeleteClass = (id: string) => {
-    setClasses((prev) => prev.filter((c) => c.id !== id));
+  const handleDeleteClass = async (id: number) => {
+    if (confirm('Apakah Anda yakin ingin menghapus kelas ini?')) {
+      try {
+        await ClassService.deleteClass(id);
+        setClasses((prev) => prev.filter((c) => c.id !== id));
+      } catch (err) {
+        console.error(err);
+        alert('Gagal menghapus kelas.');
+      }
+    }
     setOpenMenuId(null);
   };
 
-  const handleEditClass = (id: string) => {
+  const handleEditClass = (name: string) => {
     setOpenMenuId(null);
-    navigate(`/classes/${id}`);
+    navigate(`/classes/${name}`);
   };
 
-  const filteredClasses = classes.filter(c =>
-    c.id.toLowerCase().includes(search.toLowerCase()) ||
-    c.waliKelas.toLowerCase().includes(search.toLowerCase())
+  const debouncedSearch = useDebounce(search, 500);
+
+  const filteredClasses = classes.filter(
+    (c) =>
+      c.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+      c.wali_kelas.toLowerCase().includes(debouncedSearch.toLowerCase())
   );
+
+  const totalClasses = classes.length;
+  const totalStudents = classes.reduce((sum, c) => sum + c.student_count, 0);
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
 
   return (
     <MainLayout user={user}>
@@ -58,7 +94,17 @@ export const ClassListPage = () => {
             <p className="text-sm text-slate-500 mt-1">Kelola data kelas, wali kelas, dan pantau statistik pelanggaran.</p>
           </div>
           <div className="flex items-center gap-3">
-            <button className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 text-sm font-semibold text-white shadow-md shadow-brand-500/20 hover:bg-brand-600 transition">
+            <button
+              onClick={() => {
+                const name = prompt('Masukkan nama kelas baru (contoh: XII-RPL-1):');
+                if (name) {
+                  ClassService.createClass({ name })
+                    .then(() => fetchClasses())
+                    .catch((err) => alert(err.message || 'Gagal menambahkan kelas.'));
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 text-sm font-semibold text-white shadow-md shadow-brand-500/20 hover:bg-brand-600 transition"
+            >
               <Plus size={16} />
               Tambah Kelas
             </button>
@@ -72,7 +118,7 @@ export const ClassListPage = () => {
             </div>
             <div>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Kelas</p>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-0.5">24 Unit</h3>
+              <h3 className="text-xl font-extrabold text-slate-900 mt-0.5">{totalClasses} Unit</h3>
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex items-center gap-4">
@@ -81,7 +127,7 @@ export const ClassListPage = () => {
             </div>
             <div>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Siswa</p>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-0.5">768 Siswa</h3>
+              <h3 className="text-xl font-extrabold text-slate-900 mt-0.5">{totalStudents} Siswa</h3>
             </div>
           </div>
         </div>
@@ -110,13 +156,13 @@ export const ClassListPage = () => {
               key={c.id}
               className="relative rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition duration-200"
             >
-              <div className={`h-28 w-full ${getThemeForId(c.id)} rounded-t-xl`} />
+              <div className={`h-28 w-full ${getThemeForId(c.name)} rounded-t-xl`} />
 
               <div className="absolute top-3 right-3 bg-white/90 w-9 h-9 rounded-full flex items-center justify-center shadow-sm">
                 <button
                   onClick={() => handleToggleMenu(c.id)}
                   className="text-slate-500 hover:text-slate-700"
-                  aria-label={`Opsi kelas ${c.id}`}
+                  aria-label={`Opsi kelas ${c.name}`}
                 >
                   <MoreVertical size={16} />
                 </button>
@@ -126,10 +172,10 @@ export const ClassListPage = () => {
                 <div className="absolute top-14 right-3 z-20 w-40 rounded-2xl border border-slate-200 bg-white shadow-lg">
                   <button
                     type="button"
-                    onClick={() => handleEditClass(c.id)}
+                    onClick={() => handleEditClass(c.name)}
                     className="w-full px-4 py-3 text-left text-sm text-slate-700 hover:bg-slate-50"
                   >
-                    Edit
+                    Edit / Lihat Detail
                   </button>
                   <button
                     type="button"
@@ -142,22 +188,22 @@ export const ClassListPage = () => {
               )}
 
               <div className="p-5 pt-6 space-y-4">
-                <h3 className="text-lg font-extrabold text-slate-900">{c.id}</h3>
+                <h3 className="text-lg font-extrabold text-slate-900">{c.name}</h3>
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2.5 text-slate-500">
                     <User size={16} className="text-slate-400 flex-shrink-0" />
-                    <span className="text-sm font-medium">Wali Kelas: {c.waliKelas}</span>
+                    <span className="text-sm font-medium">Wali Kelas: {c.wali_kelas}</span>
                   </div>
                   <div className="flex items-center gap-2.5 text-slate-500">
                     <Users size={16} className="text-slate-400 flex-shrink-0" />
-                    <span className="text-sm font-medium">{c.siswa} Siswa Terdaftar</span>
+                    <span className="text-sm font-medium">{c.student_count} Siswa Terdaftar</span>
                   </div>
                 </div>
               </div>
 
               <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex justify-between items-center">
                 <button
-                  onClick={() => navigate(`/classes/${c.id}`)}
+                  onClick={() => navigate(`/classes/${c.name}`)}
                   className="text-sm font-semibold text-brand-500 hover:text-brand-600 flex items-center gap-1.5 transition"
                 >
                   Lihat Detail

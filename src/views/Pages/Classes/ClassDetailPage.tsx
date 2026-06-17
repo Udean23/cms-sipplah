@@ -1,24 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useDebounce } from '../../../core/hooks/useDebounce';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Search, Plus, Upload, Download, MoreVertical, UserX, SlidersHorizontal, Users, User, ArrowLeft } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
 import ImportCsvModal from '../../Components/Modals/ImportCsvModal';
-
-const initialStudents = [
-  { no: 1, name: 'Ahmad Fauzi', nis: '12204501', gender: 'Laki-laki', status: 'Aktif' },
-  { no: 2, name: 'Siti Aminah', nis: '12204502', gender: 'Perempuan', status: 'Aktif' },
-  { no: 3, name: 'Budi Santoso', nis: '12204503', gender: 'Laki-laki', status: 'Aktif' },
-  { no: 4, name: 'Laraswati Putri', nis: '12204504', gender: 'Perempuan', status: 'Aktif' },
-  { no: 5, name: 'Diki Hermawan', nis: '12204505', gender: 'Laki-laki', status: 'Aktif' },
-  { no: 6, name: 'Rina Kartika', nis: '12204506', gender: 'Perempuan', status: 'Aktif' },
-  { no: 7, name: 'Eko Prasetyo', nis: '12204507', gender: 'Laki-laki', status: 'Aktif' },
-  { no: 8, name: 'Dewi Lestari', nis: '12204508', gender: 'Perempuan', status: 'Aktif' },
-];
+import { ClassService } from '../../../core/api/ClassService';
+import { StudentService } from '../../../core/api/StudentService';
 
 export const ClassDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState<any[]>([]);
+  const [classInfo, setClassInfo] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<'Semua' | 'Aktif' | 'Nonaktif'>('Semua');
   const [selectedGender, setSelectedGender] = useState<'Semua' | 'Laki-laki' | 'Perempuan'>('Semua');
@@ -26,25 +20,57 @@ export const ClassDetailPage = () => {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 5;
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
 
-  const classId = id || 'XII IPA 1';
+  useEffect(() => {
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
 
-  const handleDelete = (no: number) => {
-    setStudents((prev) => prev.filter(s => s.no !== no));
+    fetchClassDetail();
+  }, [id]);
+
+  const fetchClassDetail = () => {
+    if (!id) return;
+    setLoading(true);
+    ClassService.getClassDetail(id)
+      .then((res) => {
+        setClassInfo(res);
+        setStudents(res.students);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
   };
+
+  const classId = classInfo?.name || id || 'XII IPA 1';
+
+  const handleDelete = async (studentId: number) => {
+    if (confirm('Apakah Anda yakin ingin menonaktifkan siswa ini?')) {
+      try {
+        await StudentService.deactivateStudent(studentId);
+        fetchClassDetail();
+      } catch (err) {
+        alert('Gagal menonaktifkan siswa.');
+      }
+    }
+  };
+
+  const debouncedSearch = useDebounce(search, 500);
 
   const filteredStudents = students
     .filter(s =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.nis.includes(search)
+      s.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+      s.nis.includes(debouncedSearch)
     )
     .filter(s => selectedStatus === 'Semua' || s.status === selectedStatus)
     .filter(s => selectedGender === 'Semua' || s.gender === selectedGender);
 
   useEffect(() => {
     setPage(1);
-  }, [search, selectedStatus, selectedGender]);
+  }, [debouncedSearch, selectedStatus, selectedGender]);
 
   const pageCount = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
   const displayedStudents = filteredStudents.slice((page - 1) * pageSize, page * pageSize);
@@ -55,19 +81,23 @@ export const ClassDetailPage = () => {
   const femaleCount = students.filter(s => s.gender === 'Perempuan').length;
   const totalStudents = students.length;
 
-  const handleImportCsv = (file: File) => {
-    const name = file.name.split('.')[0] || 'Siswa Impor';
-    setStudents((prev) => [
-      ...prev,
-      {
-        no: prev.length + 1,
-        name,
-        nis: `1220450${prev.length + 1}`,
-        gender: 'Laki-laki',
-        status: 'Aktif',
-      },
-    ]);
+  const handleImportCsv = async (file: File) => {
+    try {
+      await StudentService.importCsv(file);
+      alert('Berhasil mengimpor CSV siswa.');
+      fetchClassDetail();
+    } catch (err: any) {
+      alert(err.message || 'Gagal mengimpor CSV.');
+    }
   };
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
 
   return (
     <MainLayout user={user}>
@@ -223,7 +253,7 @@ export const ClassDetailPage = () => {
                   </tr>
                 ) : (
                   displayedStudents.map((s, i) => (
-                    <tr key={s.no} className="hover:bg-slate-50/30 transition-colors text-slate-700">
+                    <tr key={s.id} className="hover:bg-slate-50/30 transition-colors text-slate-700">
                       <td className="px-6 py-4 text-sm text-slate-500 font-medium">{startItem + i}</td>
                       <td className="px-6 py-4 text-sm font-bold text-slate-800">{s.name}</td>
                       <td className="px-6 py-4">
@@ -252,7 +282,7 @@ export const ClassDetailPage = () => {
                             <MoreVertical size={14} />
                           </button>
                           <button
-                            onClick={() => handleDelete(s.no)}
+                            onClick={() => handleDelete(s.id)}
                             className="h-8 w-8 rounded-lg border border-slate-100 flex items-center justify-center text-rose-500 hover:bg-rose-50 transition"
                           >
                             <UserX size={14} />

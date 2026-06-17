@@ -5,9 +5,9 @@ import { InputField } from '../../Components/InputField';
 import { Button } from '../../Components/Button';
 import { Alert } from '../../Components/Alert';
 import { useLoginForm } from '../../../core/hooks/useLoginForm';
-import { MockAuthService } from '../../../core/dummy/MockAuthService';
+import { RealAuthService } from '../../../core/api/AuthService';
 
-const authService = new MockAuthService();
+const authService = new RealAuthService();
 
 export const LoginPage = () => {
   const navigate = useNavigate();
@@ -50,9 +50,6 @@ export const LoginPage = () => {
             icon={ShieldAlert}
             variant="warning"
           />
-          <div className="rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-            Gunakan akun dummy: <span className="font-semibold text-slate-900">admin@sekolah.sch.id</span> / <span className="font-semibold text-slate-900">password123</span>
-          </div>
           <form onSubmit={handleSubmit} className="flex flex-col gap-6 w-full">
             {generalError && (
               <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-start gap-3 text-left">
@@ -65,7 +62,7 @@ export const LoginPage = () => {
             <InputField
               label="Alamat Email"
               type="email"
-              placeholder="admin@sekolah.sch.id"
+              placeholder="Masukkan Email"
               value={email}
               onChange={handleEmailChange}
               error={validationErrors.email}
@@ -76,7 +73,7 @@ export const LoginPage = () => {
             <InputField
               label="Kata Sandi"
               type={showPassword ? 'text' : 'password'}
-              placeholder="password123"
+              placeholder="Masukkan Kata Sandi"
               value={password}
               onChange={handlePasswordChange}
               error={validationErrors.password}

@@ -1,76 +1,152 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Upload, Download, Plus, Eye, Edit3, Trash2, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MainLayout } from '../../Layouts/MainLayout';
 import AddStudentModal from '../../Components/Modals/AddStudentModal';
 import ImportCsvModal from '../../Components/Modals/ImportCsvModal';
 import ConfirmDeactivateModal from '../../Components/Modals/ConfirmDeactivateModal';
-
-const initialStudents = [
-  { id: '1', nama: 'Ahmad Zaelani', nis: '2122001', kelas: 'XI-IPA-1', gender: 'Laki-laki', poin: 15, active: true },
-  { id: '2', nama: 'Bella Safira', nis: '2122045', kelas: 'XI-IPS-2', gender: 'Perempuan', poin: 0, active: true },
-  { id: '3', nama: 'Candra Wijaya', nis: '2122088', kelas: 'X-IPA-3', gender: 'Laki-laki', poin: 45, active: true },
-  { id: '4', nama: 'Dinda Kirana', nis: '2122102', kelas: 'XI-IPA-1', gender: 'Perempuan', poin: 5, active: true },
-  { id: '5', nama: 'Eko Prasetyo', nis: '2122156', kelas: 'XI-IPA-2', gender: 'Laki-laki', poin: 80, active: true },
-];
+import { StudentService } from '../../../core/api/StudentService';
+import type { StudentItem } from '../../../core/api/StudentService';
+import { ClassService } from '../../../core/api/ClassService';
 
 export const StudentListPage = () => {
   const navigate = useNavigate();
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState<StudentItem[]>([]);
+  const [classList, setClassList] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedKelas, setSelectedKelas] = useState('Semua Kelas');
+  const [sortBy, setSortBy] = useState<'name' | 'poin'>('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [deactivateStudent, setDeactivateStudent] = useState<typeof initialStudents[0] | null>(null);
+  const [deactivateStudent, setDeactivateStudent] = useState<StudentItem | null>(null);
+  const [user, setUser] = useState<{ name: string; role: string; email: string } | null>(null);
 
-  const user = { name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' };
+  useEffect(() => {
+    const savedUser = sessionStorage.getItem('user');
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    } else {
+      setUser({ name: 'Admin SIPEL', role: 'Super Admin', email: 'admin@sipel.com' });
+    }
 
-  const handleAddStudent = (newStudent: { nama: string; nis: string; gender: 'Laki-laki' | 'Perempuan'; dob: string; phone: string }) => {
-    const student = {
-      id: String(students.length + 1),
-      nama: newStudent.nama,
-      nis: newStudent.nis,
-      kelas: 'X-IPA-1',
-      gender: newStudent.gender,
-      poin: 0,
-      active: true,
-    };
-    setStudents([...students, student]);
+    ClassService.getClasses()
+      .then((res) => {
+        setClassList(res.map((c) => c.name));
+      })
+      .catch((err) => console.error(err));
+  }, []);
+
+  useEffect(() => {
+    const handler = setTimeout(() => fetchStudents(), 500);
+    return () => clearTimeout(handler);
+  }, [selectedKelas, search, sortBy, sortOrder]);
+
+  const fetchStudents = () => {
+    setLoading(true);
+    StudentService.getStudents({
+      class: selectedKelas,
+      search,
+      sort_by: sortBy,
+      sort_order: sortOrder,
+    })
+      .then((res) => {
+        setStudents(res);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
   };
 
-  const handleImportCsv = (file: File) => {
-    const imported = {
-      id: String(students.length + 1),
-      nama: file.name.split('.')[0] || 'Siswa Impor',
-      nis: '2122999',
-      kelas: 'X-IPA-1',
-      gender: 'Laki-laki' as const,
-      poin: 0,
-      active: true,
-    };
-    setStudents([...students, imported]);
-  };
-
-  const handleConfirmDeactivate = () => {
-    if (deactivateStudent) {
-      setStudents(students.map(s => s.id === deactivateStudent.id ? { ...s, active: false } : s));
-      setDeactivateStudent(null);
+  const handleAddStudent = async (newStudent: { nama: string; nis: string; gender: 'Laki-laki' | 'Perempuan'; dob: string; phone: string; kelas?: string | null }) => {
+    try {
+      await StudentService.createStudent({
+        nama: newStudent.nama,
+        nis: newStudent.nis,
+        gender: newStudent.gender,
+        kelas: newStudent.kelas ?? null,
+        dob: newStudent.dob,
+        phone: newStudent.phone,
+        address: '-',
+      });
+      alert('Siswa berhasil ditambahkan.');
+      setIsAddOpen(false);
+      fetchStudents();
+    } catch (err: any) {
+      alert(err.message || 'Gagal menambahkan siswa.');
     }
   };
 
-  const filteredStudents = students
-    .filter(s => s.active)
-    .filter(s => {
-      const matchSearch = s.nama.toLowerCase().includes(search.toLowerCase()) || s.nis.includes(search);
-      const matchKelas = selectedKelas === 'Semua Kelas' || s.kelas === selectedKelas;
-      return matchSearch && matchKelas;
-    })
-    .sort((a, b) => {
-      if (sortOrder === 'asc') return a.nama.localeCompare(b.nama);
-      return b.nama.localeCompare(a.nama);
-    });
+  const handleExport = async () => {
+    try {
+      const blob = await StudentService.exportCsv();
+      const url = window.URL.createObjectURL(blob as any);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'students_export.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Gagal mengekspor CSV.');
+    }
+  };
+
+  const handleImportCsv = async (file: File) => {
+    try {
+      await StudentService.importCsv(file);
+      alert('Berhasil mengimpor CSV siswa.');
+      setIsImportOpen(false);
+      fetchStudents();
+    } catch (err: any) {
+      alert(err.message || 'Gagal mengimpor CSV.');
+    }
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (deactivateStudent) {
+      try {
+        await StudentService.deactivateStudent(deactivateStudent.id);
+        alert('Siswa berhasil dinonaktifkan.');
+        setDeactivateStudent(null);
+        fetchStudents();
+      } catch (err) {
+        alert('Gagal menonaktifkan siswa.');
+      }
+    }
+  };
+
+  const toggleSortOrder = () => {
+    if (sortBy === 'name') {
+      setSortBy('poin');
+      setSortOrder('desc');
+    } else {
+      setSortBy('name');
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    }
+  };
+
+  const handleMoveStudent = async (studentId: string, currentClass: string) => {
+    const target = prompt('Pindahkan siswa ke kelas (kosongkan untuk hapus kelas):', currentClass === 'Tidak Ada Kelas' ? '' : currentClass);
+    if (target === null) return; // cancel
+    try {
+      await StudentService.updateStudent(studentId, { kelas: target || null });
+      alert('Siswa berhasil dipindahkan.');
+      fetchStudents();
+    } catch (err) {
+      alert('Gagal memindahkan siswa.');
+    }
+  };
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
+        <div className="animate-spin h-10 w-10 rounded-full border-b-2 border-brand-500" />
+      </div>
+    );
+  }
 
   return (
     <MainLayout user={user}>
@@ -88,7 +164,7 @@ export const StudentListPage = () => {
               <Upload size={16} />
               Impor CSV
             </button>
-            <button className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">
+            <button onClick={handleExport} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">
               <Download size={16} />
               Ekspor
             </button>
@@ -122,18 +198,19 @@ export const StudentListPage = () => {
             className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 bg-white focus:outline-none focus:border-brand-500 min-w-[150px] transition"
           >
             <option>Semua Kelas</option>
-            <option>XI-IPA-1</option>
-            <option>XI-IPA-2</option>
-            <option>XI-IPS-2</option>
-            <option>X-IPA-3</option>
+            {classList.map((cls) => (
+              <option key={cls} value={cls}>
+                {cls}
+              </option>
+            ))}
           </select>
 
           <button
-            onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+            onClick={toggleSortOrder}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
           >
             <ArrowUpDown size={16} />
-            Nama {sortOrder === 'asc' ? 'A-Z' : 'Z-A'}
+            Urut: {sortBy === 'name' ? 'Nama (A-Z)' : 'Poin (Tertinggi)'}
           </button>
         </div>
 
@@ -152,7 +229,7 @@ export const StudentListPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((student, index) => (
+                {students.map((student, index) => (
                   <tr key={student.id} className="hover:bg-slate-50/30 transition-colors">
                     <td className="px-6 py-4 text-sm text-slate-500 font-medium">{index + 1}</td>
                     <td className="px-6 py-4 text-sm font-bold text-slate-800">{student.nama}</td>
@@ -181,7 +258,7 @@ export const StudentListPage = () => {
                         >
                           <Eye size={16} />
                         </button>
-                        <button className="h-8 w-8 rounded-lg border border-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition">
+                        <button onClick={() => handleMoveStudent(student.id, student.kelas)} className="h-8 w-8 rounded-lg border border-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition">
                           <Edit3 size={16} />
                         </button>
                         <button
@@ -200,7 +277,7 @@ export const StudentListPage = () => {
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-slate-100">
             <span className="text-xs font-semibold text-slate-400">
-              Menampilkan <span className="text-slate-700">{filteredStudents.length}</span> dari <span className="text-slate-700">{students.length}</span> siswa
+              Menampilkan <span className="text-slate-700">{students.length}</span> siswa terdaftar
             </span>
             <div className="flex items-center gap-1.5">
               <button className="h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-400 hover:bg-slate-50 transition disabled:opacity-50" disabled>
@@ -231,6 +308,7 @@ export const StudentListPage = () => {
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
         onAdd={handleAddStudent}
+        classList={classList}
       />
 
       <ImportCsvModal
